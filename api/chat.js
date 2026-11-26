@@ -38,10 +38,42 @@ export default async function handler(req, res) {
     }));
 
     // Call Gemini API
-    const response = await ai.models.generateContent({
+    
+let response;
+let lastError;
+
+for (let attempt = 0; attempt < 3; attempt++) {
+  try {
+    response = await ai.models.generateContent({
       model: "gemini-3.8-flash",
       contents,
     });
+
+    break;
+  } catch (error) {
+    lastError = error;
+
+      const isTemporaryError =
+        error.status === 503 ||
+        error.code === 503 ||
+        String(error.message).includes("UNAVAILABLE");
+
+      if (!isTemporaryError || attempt === 2) {
+        throw error;
+      }
+
+      // Wait before retrying: 1s, 2s, then 4s (plus jitter)
+      const delay = 1000 * Math.pow(2, attempt);
+      await new Promise((resolve) =>
+        setTimeout(resolve, delay + Math.random() * 500)
+      );
+    }
+  }
+
+  if (!response) {
+    throw lastError || new Error("Gemini is temporarily unavailable");
+  }
+
 
     const reply = response.text;
 
